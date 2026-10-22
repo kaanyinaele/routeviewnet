@@ -62,7 +62,7 @@ func (d *DB) ListDevices(ctx context.Context, limit int, cursor int64) ([]models
 	             COALESCE(nickname,''), trusted, COALESCE(interface_name,''), COALESCE(state,''),
 	             COALESCE(first_seen_at,''), COALESCE(last_seen_at,'')
 	      FROM devices`
-	args := []interface{}{}
+	args := []any{}
 	if cursor > 0 {
 		q += ` WHERE id < ?`
 		args = append(args, cursor)

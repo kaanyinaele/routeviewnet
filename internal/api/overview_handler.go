@@ -15,7 +15,7 @@ type statusSummary struct {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"version":        s.Version,
 		"uptime_seconds": int(time.Since(s.Started).Seconds()),
@@ -105,7 +105,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	alertCount, _ := s.DB.OpenAlertCount(ctx)
 	events, _, _ := s.DB.ListEvents(ctx, 10, 0)
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"health":            score,
 		"primary_interface": primary,
 		"gateway_ip":        s.Mgr.Gateway(),

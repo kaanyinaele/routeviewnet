@@ -298,12 +298,19 @@ export default function SettingsPage() {
             hint={
               <span style={{ color: lanEnabled ? "var(--status-warning)" : undefined }}>
                 Serves the dashboard to your whole network instead of this machine only. There is no
-                login, so anyone who can reach this machine can read and change everything here.
+                login, so anyone who can reach this machine can see it. Changes from other machines
+                stay blocked unless Allow LAN changes is on.
               </span>
             }
           >
             <Switch checked={lanEnabled} onChange={(on) => set(["server", "host"], on ? "0.0.0.0" : "127.0.0.1")} />
           </Row>
+          {lanEnabled &&
+            toggle(
+              ["server", "lan_write_access"],
+              "Allow changes from other machines",
+              "Off (recommended): other machines can view every page but only this computer can change settings or the alert webhook. On: any device on your network can change settings too. Applies immediately, no restart.",
+            )}
         </div>
       </Card>
 

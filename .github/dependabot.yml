@@ -1,0 +1,35 @@
+# Automated dependency updates. PRs land against the repo's default branch;
+# each open PR re-runs CI (build + tests + govulncheck), so a bump that
+# breaks something is caught the same way a manual bump would be.
+#
+# go.mod: the runtime dependency graph is small (chi, websocket, sqlite, yaml),
+# so weekly keeps the noise low.
+#
+# web/: npm holds the React build chain; grouped into one PR so the lockfile
+# churn is reviewable as a single unit.
+#
+# github-actions: keeps the workflow's action pins current.
+version: 2
+updates:
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-dependencies:
+        applies-to: version-updates
+        patterns:
+          - "*"
+    labels: ["dependencies", "dashboard"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies", "ci"]

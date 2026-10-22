@@ -108,7 +108,7 @@ func run(configPath string) error {
 		log.Warn("ICMP unavailable (no ping_group_range membership and no CAP_NET_RAW); latency checks degrade to TCP connect probes (§7.3)")
 	}
 	if cfg.Server.Host == "0.0.0.0" {
-		log.Warn("server.host is 0.0.0.0: the dashboard and API are LAN-accessible and v1 has no authentication (§11.2)")
+		log.Warn("server.host is 0.0.0.0: the dashboard and API are LAN-accessible and v1 has no authentication; state-changing API calls are restricted to localhost unless server.lan_write_access is enabled (§11.2)")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -140,7 +140,11 @@ func run(configPath string) error {
 		Addr:              net.JoinHostPort(cfg.Server.Host, fmt.Sprint(cfg.Server.Port)),
 		Handler:           srv.Router(),
 		ReadHeaderTimeout: 10 * time.Second,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
+		// IdleTimeout covers keep-alive gaps between requests. It does not
+		// affect WebSocket clients: the hijacked connection is exempt from
+		// server timeouts, and /live handles liveness itself via pings.
+		IdleTimeout: 120 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
 	errCh := make(chan error, 1)

@@ -21,6 +21,13 @@ type Server struct {
 	MaxWebsocketClients int      `yaml:"max_websocket_clients" json:"max_websocket_clients"`
 	MaxHistoryPoints    int      `yaml:"max_history_points" json:"max_history_points"`
 	AllowedHosts        []string `yaml:"allowed_hosts" json:"allowed_hosts"`
+	// LanWriteAccess governs state-changing requests (POST /settings,
+	// PATCH /devices) when the daemon is bound to 0.0.0.0. The API has no
+	// authentication, so by default only connections that arrived over the
+	// loopback interface may change state; LAN machines keep read access.
+	// Opting in lets any LAN host rewrite settings, including the alert
+	// webhook destination. It is hot-reloaded, like every other setting.
+	LanWriteAccess bool `yaml:"lan_write_access" json:"lan_write_access"`
 }
 
 type Logging struct {

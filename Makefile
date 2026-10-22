@@ -95,6 +95,9 @@ deb: all
 	install -m 0644 docs/user-guide.md build/deb/usr/share/doc/routeviewnet/user-guide.md
 	install -m 0644 README.md build/deb/usr/share/doc/routeviewnet/README.md
 	dpkg-deb --build --root-owner-group build/deb routeviewnet_$(VERSION)_amd64.deb
+	# The installer requires a SHA256SUMS asset from the release and refuses to
+	# install without verifying the .deb against it, so generating the checksum
+	# alongside the package is part of the release, not an optional extra.
 	sha256sum routeviewnet_$(VERSION)_amd64.deb > SHA256SUMS
 
 run: build

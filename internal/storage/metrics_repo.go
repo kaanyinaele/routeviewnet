@@ -60,7 +60,7 @@ func (d *DB) InsertInterfaceMetrics(ctx context.Context, ms []models.InterfaceMe
 	}
 	defer stmt.Close()
 	for _, m := range ms {
-		var rx, tx2 interface{}
+		var rx, tx2 any
 		if m.HasRates {
 			rx, tx2 = m.RxRateBps, m.TxRateBps
 		}

@@ -53,6 +53,7 @@ type Server struct {
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
+	r.Use(s.securityHeaders)
 	r.Use(s.hostCheck)
 	r.Use(s.cors)
 	r.Use(s.csrfGuard)
@@ -86,6 +87,50 @@ func (s *Server) Router() http.Handler {
 		r.NotFound(s.Static.ServeHTTP)
 	}
 	return r
+}
+
+// securityHeaders sets the response headers the dashboard and API need to
+// stay contained (§10.1 [v1.2]). The SPA renders data derived from the
+// LAN (mDNS hostnames, process names, /proc output); React's escaping is the
+// primary defense, and a strict CSP is what limits the blast radius if a
+// future change ever bypasses it.
+//
+//   - script-src 'self': the Vite bundle is external-file only; index.html
+//     has no inline script, so no unsafe-inline compromise is needed.
+//   - style-src 'self' 'unsafe-inline': React and framer-motion write style
+//     attributes inline; blocking those breaks the UI, so this is explicit.
+//   - connect-src 'self' ws://{host} wss://{host}: fetches are same-origin,
+//     but the WebSocket upgrade needs its scheme spelled out. {host} is the
+//     request Host verbatim — the same authority the page itself dialed — so
+//     the policy never opens the dashboard to other hosts.
+//   - frame-ancestors 'none' plus X-Frame-Options: DENY forbids framing by
+//     third-party pages, which matters because this dashboard has no
+//     authentication — a framed instance would let clickjacking drive its
+//     state-changing buttons.
+//
+// The remaining headers are the cheap standard pair: nosniff stops MIME
+// confusion on the embedded assets, and no-referrer keeps LAN data out of
+// third-party Referer headers the browser might attach to navigations.
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// hostCheck (the next middleware) rejects an unallowed Host before
+		// the response is ever served, so echoing it back into the policy
+		// cannot point at an attacker-chosen origin.
+		w.Header().Set("Content-Security-Policy",
+			"default-src 'self'"+
+				"; script-src 'self'"+
+				"; style-src 'self' 'unsafe-inline'"+
+				"; img-src 'self' data:"+
+				"; connect-src 'self' ws://"+r.Host+" wss://"+r.Host+
+				"; object-src 'none'"+
+				"; base-uri 'none'"+
+				"; frame-ancestors 'none'"+
+				"; form-action 'self'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // hostCheck rejects requests whose Host header is not local or allow-listed
@@ -163,6 +208,18 @@ func (s *Server) csrfGuard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// The API has no authentication (§11.2), so with the daemon bound to
+		// 0.0.0.0 a CSRF check alone cannot distinguish "the browser on this
+		// machine" from "a script on another machine". Without this the LAN
+		// is free to silently repoint the alert webhook or rewrite settings.
+		// Writes therefore require either a loopback connection or an explicit
+		// opt-in in config (server.lan_write_access). Non-browser clients on
+		// the same machine are unaffected: curl to localhost stays allowed.
+		if !s.writesAllowed(r) {
+			writeError(w, http.StatusForbidden, "forbidden_write",
+				"State changes are accepted only from localhost while LAN write access is disabled")
+			return
+		}
 		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || mediaType != "application/json" {
 			writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type",
@@ -175,6 +232,22 @@ func (s *Server) csrfGuard(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// writesAllowed reports whether a state-changing request may proceed.
+// Non-loopback connections are rejected unless server.lan_write_access opted
+// in (see config.Server.LanWriteAccess). The header checks below still apply
+// on top: they exist for this machine's browser, this exists for the LAN.
+func (s *Server) writesAllowed(r *http.Request) bool {
+	if s.Cfg.Get().Server.LanWriteAccess {
+		return true
+	}
+	addr := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		addr = host
+	}
+	ip := net.ParseIP(addr)
+	return ip != nil && ip.IsLoopback()
 }
 
 // cors is restrictive (§10.1.2): no wildcard, only explicit allow-listed
@@ -203,7 +276,7 @@ func (s *Server) cors(next http.Handler) http.Handler {
 
 // --- helpers ---
 
-func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
@@ -211,7 +284,7 @@ func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 
 // writeError uses the documented error envelope (§10.1).
 func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, map[string]interface{}{
+	writeJSON(w, status, map[string]any{
 		"error": map[string]string{"code": code, "message": message},
 	})
 }
