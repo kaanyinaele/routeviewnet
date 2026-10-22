@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 
 	"routeviewnet/internal/config"
@@ -82,3 +83,48 @@ func TestRangeDuration(t *testing.T) {
 		t.Error("range 3w should be invalid")
 	}
 }
+
+// Response containment headers (§10.1 [v1.2]): every response the daemon
+// serves carries a strict CSP and the standard anti-sniffing and
+// anti-framing headers. The WebSocket host in connect-src must match the
+// Host the browser dialed, so LAN access over http://192.168.x.x opens
+// ws://192.168.x.x in the policy and nothing wider.
+func TestSecurityHeaders(t *testing.T) {
+	s := testServer("127.0.0.1", nil, nil)
+	probe := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	r, _ := http.NewRequest("GET", "http://192.168.0.7:4545/api/v1/health", nil)
+	w := &headerRecorder{h: http.Header{}}
+	s.securityHeaders(probe).ServeHTTP(w, r)
+
+	if got := w.h.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q, want nosniff", got)
+	}
+	if got := w.h.Get("X-Frame-Options"); got != "DENY" {
+		t.Errorf("X-Frame-Options = %q, want DENY", got)
+	}
+	if got := w.h.Get("Referrer-Policy"); got != "no-referrer" {
+		t.Errorf("Referrer-Policy = %q, want no-referrer", got)
+	}
+	csp := w.h.Get("Content-Security-Policy")
+	for _, want := range []string{
+		"default-src 'self'",
+		"script-src 'self'",
+		"frame-ancestors 'none'",
+		"connect-src 'self' ws://192.168.0.7:4545 wss://192.168.0.7:4545",
+	} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP missing %q (got %q)", want, csp)
+		}
+	}
+}
+
+// headerRecorder captures headers set before WriteHeader for assertions.
+type headerRecorder struct {
+	h http.Header
+}
+
+func (w *headerRecorder) Header() http.Header       { return w.h }
+func (w *headerRecorder) Write([]byte) (int, error) { return 0, nil }
+func (w *headerRecorder) WriteHeader(int)           {}

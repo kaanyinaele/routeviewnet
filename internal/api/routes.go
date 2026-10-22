@@ -53,6 +53,7 @@ type Server struct {
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
+	r.Use(s.securityHeaders)
 	r.Use(s.hostCheck)
 	r.Use(s.cors)
 	r.Use(s.csrfGuard)
@@ -86,6 +87,50 @@ func (s *Server) Router() http.Handler {
 		r.NotFound(s.Static.ServeHTTP)
 	}
 	return r
+}
+
+// securityHeaders sets the response headers the dashboard and API need to
+// stay contained (§10.1 [v1.2]). The SPA renders data derived from the LAN
+// (mDNS hostnames, process names, /proc output); React's escaping is the
+// primary defense, and a strict CSP is what limits the blast radius if a
+// future change ever bypasses it.
+//
+//   - script-src 'self': the Vite bundle is external-file only; index.html
+//     has no inline script, so no unsafe-inline compromise is needed.
+//   - style-src 'self' 'unsafe-inline': React and framer-motion write style
+//     attributes inline; blocking those breaks the UI, so this is explicit.
+//   - connect-src 'self' ws://{host} wss://{host}: fetches are same-origin,
+//     but the WebSocket upgrade needs its scheme spelled out. {host} is the
+//     request Host verbatim — the same authority the page itself dialed — so
+//     the policy never opens the dashboard to other hosts.
+//   - frame-ancestors 'none' plus X-Frame-Options: DENY forbids framing by
+//     third-party pages, which matters because this dashboard has no
+//     authentication — a framed instance would let clickjacking drive its
+//     state-changing buttons.
+//
+// The remaining headers are the cheap standard pair: nosniff stops MIME
+// confusion on the embedded assets, and no-referrer keeps LAN data out of
+// third-party Referer headers the browser might attach to navigations.
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// hostCheck (the next middleware) rejects an unallowed Host before
+		// the response is ever served, so echoing it back into the policy
+		// cannot point at an attacker-chosen origin.
+		w.Header().Set("Content-Security-Policy",
+			"default-src 'self'"+
+				"; script-src 'self'"+
+				"; style-src 'self' 'unsafe-inline'"+
+				"; img-src 'self' data:"+
+				"; connect-src 'self' ws://"+r.Host+" wss://"+r.Host+
+				"; object-src 'none'"+
+				"; base-uri 'none'"+
+				"; frame-ancestors 'none'"+
+				"; form-action 'self'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // hostCheck rejects requests whose Host header is not local or allow-listed
