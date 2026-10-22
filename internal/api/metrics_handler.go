@@ -10,10 +10,12 @@ import (
 func (s *Server) handleInterfaces(w http.ResponseWriter, r *http.Request) {
 	ifaces, err := s.DB.ListInterfaces(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+		s.Log.Error("list interfaces failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal",
+			"The request could not be served; details are in the daemon log")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"items": ifaces})
+	writeJSON(w, http.StatusOK, map[string]any{"items": ifaces})
 }
 
 // handleAppTraffic serves per-app data usage aggregated over the range.
@@ -27,10 +29,12 @@ func (s *Server) handleAppTraffic(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := s.DB.AppTrafficTotals(r.Context(), time.Now().Add(-dur))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+		s.Log.Error("aggregate app traffic failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal",
+			"The request could not be served; details are in the daemon log")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"items": items,
 		"note":  "Direct (TCP) connections only. Traffic using other protocols, like some video calls, is not counted.",
 	})
@@ -52,10 +56,12 @@ func (s *Server) handleBandwidth(w http.ResponseWriter, r *http.Request) {
 	bucket := storage.BucketSeconds(int(dur.Seconds()), cfg.Server.MaxHistoryPoints, cfg.Collection.IntervalSeconds)
 	points, err := s.DB.BandwidthHistory(r.Context(), iface, time.Now().Add(-dur), bucket)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+		s.Log.Error("read bandwidth history failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal",
+			"The request could not be served; details are in the daemon log")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"interface":      iface,
 		"bucket_seconds": bucket,
 		"points":         points,
@@ -70,10 +76,12 @@ func (s *Server) handleLatencyHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	checks, err := s.DB.RecentLatencyChecks(r.Context(), time.Now().Add(-dur), 500)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+		s.Log.Error("read latency history failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal",
+			"The request could not be served; details are in the daemon log")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"items": checks})
+	writeJSON(w, http.StatusOK, map[string]any{"items": checks})
 }
 
 func (s *Server) handleDNSHistory(w http.ResponseWriter, r *http.Request) {
@@ -84,8 +92,10 @@ func (s *Server) handleDNSHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	checks, err := s.DB.RecentDNSChecks(r.Context(), time.Now().Add(-dur), 500)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+		s.Log.Error("read dns history failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal",
+			"The request could not be served; details are in the daemon log")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"items": checks})
+	writeJSON(w, http.StatusOK, map[string]any{"items": checks})
 }

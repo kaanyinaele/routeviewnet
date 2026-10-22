@@ -24,10 +24,12 @@ func (s *Server) handleListAlerts(w http.ResponseWriter, r *http.Request) {
 	}
 	alerts, next, err := s.DB.ListAlerts(r.Context(), status, severity, limit, cursor)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+		s.Log.Error("list alerts failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal",
+			"The request could not be served; details are in the daemon log")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"items": alerts, "next_cursor": nullable(next)})
+	writeJSON(w, http.StatusOK, map[string]any{"items": alerts, "next_cursor": nullable(next)})
 }
 
 func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
@@ -38,8 +40,10 @@ func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	events, next, err := s.DB.ListEvents(r.Context(), limit, cursor)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+		s.Log.Error("list events failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal",
+			"The request could not be served; details are in the daemon log")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"items": events, "next_cursor": nullable(next)})
+	writeJSON(w, http.StatusOK, map[string]any{"items": events, "next_cursor": nullable(next)})
 }

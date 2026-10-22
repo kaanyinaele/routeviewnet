@@ -36,10 +36,12 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 	}
 	devices, next, err := s.DB.ListDevices(r.Context(), limit, cursor)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+		s.Log.Error("list devices failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal",
+			"The request could not be served; details are in the daemon log")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"items":       devices,
 		"next_cursor": nullable(next),
 		// Honest scope disclosure (§7.2).
@@ -75,19 +77,21 @@ func (s *Server) handlePatchDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dev, err := s.DB.UpdateDeviceLabel(r.Context(), id, req.Nickname, req.Trusted)
-	if errors.Is(err, storage.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "not_found", "Device not found")
+	if err != nil && !errors.Is(err, storage.ErrNotFound) {
+		s.Log.Error("update device failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal",
+			"The request could not be served; details are in the daemon log")
 		return
 	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+	if errors.Is(err, storage.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "Device not found")
 		return
 	}
 	s.Bus.Publish("device.updated", dev)
 	writeJSON(w, http.StatusOK, dev)
 }
 
-func nullable(s string) interface{} {
+func nullable(s string) any {
 	if s == "" {
 		return nil
 	}

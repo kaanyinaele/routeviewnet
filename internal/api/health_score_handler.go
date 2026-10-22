@@ -18,8 +18,10 @@ func (s *Server) handleHealthScoreHistory(w http.ResponseWriter, r *http.Request
 	bucket := storage.BucketSeconds(int(dur.Seconds()), cfg.Server.MaxHistoryPoints, cfg.Collection.IntervalSeconds)
 	points, err := s.DB.HealthScoreHistory(r.Context(), time.Now().Add(-dur), bucket)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", err.Error())
+		s.Log.Error("read health score history failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal",
+			"The request could not be served; details are in the daemon log")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"bucket_seconds": bucket, "points": points})
+	writeJSON(w, http.StatusOK, map[string]any{"bucket_seconds": bucket, "points": points})
 }
