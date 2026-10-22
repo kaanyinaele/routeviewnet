@@ -8,6 +8,12 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/kaanyinaele/routeviewnet/main/install.sh | sudo sh -s -- --reinstall
 #
+# Every release publishes a SHA256SUMS file, and the installer refuses to
+# install without verifying the download against it. A release that is missing
+# it, or a system without sha256sum, needs an explicit opt-out:
+#
+#   ... | sudo sh -s -- --reinstall --allow-unverified
+#
 # Debian/Ubuntu (amd64) only. The daemon is enabled and (re)started by the
 # package itself; nothing else is written outside the package manager.
 set -eu
@@ -21,10 +27,12 @@ say()  { printf '%s\n' "$*"; }
 fail() { printf 'routeviewnet install: %s\n' "$*" >&2; exit 1; }
 
 REINSTALL=0
+ALLOW_UNVERIFIED=0
 for arg in "$@"; do
   case "$arg" in
     --reinstall) REINSTALL=1 ;;
-    *) fail "unknown option: $arg (the only option is --reinstall)" ;;
+    --allow-unverified) ALLOW_UNVERIFIED=1 ;;
+    *) fail "unknown option: $arg (options are --reinstall and --allow-unverified)" ;;
   esac
 done
 
@@ -184,30 +192,45 @@ fetch "$URL" "$DEB" || fail "the download failed. Check your connection and try 
 # This script is piped into a root shell and then installs whatever it fetched,
 # so the download is a root-level trust decision. Verify it against the
 # checksum published with the release rather than trusting the transport alone.
+#
+# Releases always publish SHA256SUMS, and this refuses to install from one
+# that does not, or where sha256sum is unavailable, unless --allow-unverified
+# was passed explicitly. Unverifiable root installs were previously a
+# note-and-continue; that handed a compromised download to apt while the
+# user was reading something else.
 SUMS_URL=$(grep -o '"browser_download_url": *"[^"]*SHA256SUMS[^"]*"' "$META" | head -1 | cut -d'"' -f4) || true
-if [ -n "${SUMS_URL:-}" ] && command -v sha256sum >/dev/null 2>&1; then
-  say "Verifying the download..."
-  SUMS="$TMP/SHA256SUMS"
-  fetch "$SUMS_URL" "$SUMS" || fail "could not download the checksum file at $SUMS_URL"
-  WANT=$(grep -i "$(basename "$URL")" "$SUMS" | awk '{print $1}' | head -1)
-  GOT=$(sha256sum "$DEB" | awk '{print $1}')
-  [ -n "$WANT" ] || fail "the release publishes a checksum file, but it has no entry for $(basename "$URL").
+if [ -n "${SUMS_URL:-}" ]; then
+  if ! command -v sha256sum >/dev/null 2>&1; then
+    [ "$ALLOW_UNVERIFIED" = 1 ] || fail "sha256sum is not available, so the download could not be verified. Re-run with --allow-unverified to install anyway."
+    say ""
+    say "Note: sha256sum is not available (--allow-unverified), so the download could"
+    say "not be verified. It was fetched over HTTPS, but nothing proves it is the"
+    say "package the maintainer built."
+    say ""
+  else
+    say "Verifying the download..."
+    SUMS="$TMP/SHA256SUMS"
+    fetch "$SUMS_URL" "$SUMS" || fail "could not download the checksum file at $SUMS_URL"
+    WANT=$(grep -i "$(basename "$URL")" "$SUMS" | awk '{print $1}' | head -1)
+    GOT=$(sha256sum "$DEB" | awk '{print $1}')
+    [ -n "$WANT" ] || fail "the release publishes a checksum file, but it has no entry for $(basename "$URL").
   Refusing to install an unverified package."
-  if [ "$WANT" != "$GOT" ]; then
-    fail "the downloaded package does not match its published checksum.
+    if [ "$WANT" != "$GOT" ]; then
+      fail "the downloaded package does not match its published checksum.
   expected: $WANT
   got:      $GOT
   Do not install it. This means the download was corrupted or tampered with."
+    fi
+    say "Checksum OK."
   fi
-  say "Checksum OK."
-elif [ -z "${SUMS_URL:-}" ]; then
-  say ""
-  say "Note: this release publishes no SHA256SUMS file, so the download could"
-  say "not be verified. It was fetched over HTTPS, but nothing proves it is the"
-  say "package the maintainer built."
-  say ""
 else
-  say "Note: sha256sum is not available, so the download could not be verified."
+  [ "$ALLOW_UNVERIFIED" = 1 ] || fail "this release publishes no SHA256SUMS file, so the download could not be verified. Re-run with --allow-unverified to install anyway, and:
+  report it at https://github.com/$REPO/issues"
+  say ""
+  say "Note: this release publishes no SHA256SUMS file (--allow-unverified), so the"
+  say "download could not be verified. It was fetched over HTTPS, but nothing proves"
+  say "it is the package the maintainer built. Please report this to the project."
+  say ""
 fi
 
 # The running daemon needs no special handling for an update: dpkg replaces
