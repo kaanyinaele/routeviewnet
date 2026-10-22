@@ -9,7 +9,7 @@ import (
 	"routeviewnet/internal/models"
 )
 
-func scanAlert(row interface{ Scan(...interface{}) error }) (models.Alert, error) {
+func scanAlert(row interface{ Scan(...any) error }) (models.Alert, error) {
 	var a models.Alert
 	var source, created, updated sql.NullString
 	var resolved sql.NullString
@@ -100,7 +100,7 @@ func (d *DB) OpenAlerts(ctx context.Context) ([]models.Alert, error) {
 // ListAlerts supports status/severity filters with keyset pagination (§10.2).
 func (d *DB) ListAlerts(ctx context.Context, status, severity string, limit int, cursor int64) ([]models.Alert, string, error) {
 	q := `SELECT ` + alertCols + ` FROM alerts WHERE 1=1`
-	args := []interface{}{}
+	args := []any{}
 	if status != "" {
 		q += ` AND status=?`
 		args = append(args, status)
@@ -153,7 +153,7 @@ func (d *DB) InsertEvent(ctx context.Context, typ, severity, payload string) err
 
 func (d *DB) ListEvents(ctx context.Context, limit int, cursor int64) ([]models.Event, string, error) {
 	q := `SELECT id, type, COALESCE(severity,''), COALESCE(payload,''), created_at FROM events`
-	args := []interface{}{}
+	args := []any{}
 	if cursor > 0 {
 		q += ` WHERE id < ?`
 		args = append(args, cursor)

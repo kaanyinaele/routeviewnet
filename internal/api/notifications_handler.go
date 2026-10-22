@@ -39,7 +39,7 @@ func (s *Server) handleTestNotification(w http.ResponseWriter, r *http.Request) 
 
 	// Delivery is asynchronous and best-effort, so this reports what was
 	// attempted rather than claiming the webhook succeeded.
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"published":          true,
 		"webhook_configured": s.Cfg.Get().Alerts.WebhookURL != "",
 	})

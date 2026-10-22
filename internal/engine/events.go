@@ -10,9 +10,9 @@ import (
 
 // Event is the wire format broadcast to WebSocket clients (§10.3).
 type Event struct {
-	Type      string      `json:"type"`
-	Timestamp time.Time   `json:"timestamp"`
-	Payload   interface{} `json:"payload"`
+	Type      string    `json:"type"`
+	Timestamp time.Time `json:"timestamp"`
+	Payload   any       `json:"payload"`
 }
 
 // Bus is a broadcast fan-out event bus (§10.3.3). Subscribers with full
@@ -46,7 +46,7 @@ func (b *Bus) Unsubscribe(ch chan Event) {
 	}
 }
 
-func (b *Bus) Publish(typ string, payload interface{}) {
+func (b *Bus) Publish(typ string, payload any) {
 	ev := Event{Type: typ, Timestamp: time.Now().UTC(), Payload: payload}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
@@ -59,7 +59,7 @@ func (b *Bus) Publish(typ string, payload interface{}) {
 }
 
 // MarshalPayload renders a payload for the events table.
-func MarshalPayload(v interface{}) string {
+func MarshalPayload(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return "{}"
