@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -84,8 +85,8 @@ func TestRangeDuration(t *testing.T) {
 	}
 }
 
-// Response containment headers (§10.1 [v1.2]): every response the daemon
-// serves carries a strict CSP and the standard anti-sniffing and
+// Response containment headers (§10.1 [v1.2]): every response the
+// daemon serves carries a strict CSP and the standard anti-sniffing and
 // anti-framing headers. The WebSocket host in connect-src must match the
 // Host the browser dialed, so LAN access over http://192.168.x.x opens
 // ws://192.168.x.x in the policy and nothing wider.
@@ -128,3 +129,61 @@ type headerRecorder struct {
 func (w *headerRecorder) Header() http.Header       { return w.h }
 func (w *headerRecorder) Write([]byte) (int, error) { return 0, nil }
 func (w *headerRecorder) WriteHeader(int)           {}
+
+// §11.2 LAN hardening: with no authentication on the API, a state-changing
+// request that arrived over the LAN (bound to 0.0.0.0) could repoint the
+// alert webhook or rewrite settings. Writes are loopback-only unless
+// server.lan_write_access was explicitly enabled; reads stay open so the
+// dashboard on another machine keeps working view-only.
+func TestLanWritesRestricted(t *testing.T) {
+	run := func(t *testing.T, lanWrite bool, remote string) int {
+		t.Helper()
+		s := testServer("0.0.0.0", nil, nil)
+		cfg := s.Cfg.Desired()
+		cfg.Server.LanWriteAccess = lanWrite
+		if _, err := s.Cfg.Apply(cfg); err != nil {
+			t.Fatalf("apply config: %v", err)
+		}
+		body := strings.NewReader("{}")
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/settings", body)
+		r.Header.Set("Content-Type", "application/json")
+		r.RemoteAddr = remote
+		w := httptest.NewRecorder()
+		probe := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		})
+		s.csrfGuard(probe).ServeHTTP(w, r)
+		return w.Code
+	}
+
+	// Same machine, either loopback spelling: accepted.
+	for _, remote := range []string{"127.0.0.1:45555", "[::1]:45555"} {
+		if got := run(t, false, remote); got != http.StatusOK {
+			t.Errorf("loopback %q POST = %d, want 200", remote, got)
+		}
+	}
+	// Another machine: refused — this is the whole point.
+	if got := run(t, false, "192.168.0.9:40210"); got != http.StatusForbidden {
+		t.Errorf("LAN POST with default config = %d, want 403", got)
+	}
+	// Same machine but a remote-looking address is no special case: only
+	// loopback counts, so an unexpected address fails closed.
+	if got := run(t, false, ""); got != http.StatusForbidden {
+		t.Errorf("POST with no RemoteAddr = %d, want 403", got)
+	}
+	// Explicit opt-in restores LAN write access.
+	if got := run(t, true, "192.168.0.9:40210"); got != http.StatusOK {
+		t.Errorf("LAN POST with lan_write_access = %d, want 200", got)
+	}
+	// Reads are never restricted, whatever the address is.
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/overview", nil)
+	r.RemoteAddr = "192.168.0.9:40210"
+	w := httptest.NewRecorder()
+	probe := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	testServer("0.0.0.0", nil, nil).csrfGuard(probe).ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Errorf("LAN GET = %d, want 200", w.Code)
+	}
+}

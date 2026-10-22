@@ -136,7 +136,9 @@ startup, so they take precedence over `config.yaml`.
   drop both capabilities from the unit — disabling the feature stops the
   reads but cannot drop a capability systemd already granted.
 - Binding to `0.0.0.0` (LAN access) triggers a persistent warning: v1 has no
-  authentication.
+  authentication. LAN machines keep read access to the dashboard and API;
+  state-changing requests (settings, device labels) are accepted only from the
+  machine itself unless `server.lan_write_access: true` is set in config.
 
 ## Repository layout
 
@@ -164,7 +166,9 @@ docs/                 architecture, API, development notes
   selection, so on a VPN the bandwidth shown is the underlying physical
   link, not the tunnel. Override with `checks.primary_interface_override`.
 - No authentication for LAN access, no HTTPS; keep it on localhost or a
-  trusted network.
+  trusted network. With LAN access enabled, other machines see every page but
+  only the local machine can change settings (`server.lan_write_access: true`
+  opts into letting them change things too).
 
 ## License
 

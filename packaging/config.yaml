@@ -8,6 +8,10 @@ server:
   max_websocket_clients: 20
   max_history_points: 500
   allowed_hosts: []
+  # State-changing requests (settings, device labels) from machines other
+  # than this one are refused while this is false; your LAN can view the
+  # dashboard but not change it. Set true to accept changes from the LAN too.
+  lan_write_access: false
 
 logging:
   level: "info"              # debug | info | warn | error

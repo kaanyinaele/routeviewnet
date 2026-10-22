@@ -55,13 +55,13 @@ func (s *Server) handlePostSettings(w http.ResponseWriter, r *http.Request) {
 
 	// LAN-access warning (§11.2).
 	if applied.Server.Host == "0.0.0.0" && prev.Server.Host != "0.0.0.0" {
-		s.Log.Warn("settings request enables LAN access: the dashboard and API will be reachable from other machines after restart; there is no authentication in v1")
+		s.Log.Warn("settings request enables LAN access: the dashboard and API will be reachable from other machines after restart; there is no authentication in v1 and LAN machines can read but not change settings unless server.lan_write_access is enabled")
 	}
 	if restart {
 		s.Log.Warn("settings changed that require a daemon restart to take effect")
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"settings":         applied,
 		"restart_required": restart,
 	})
