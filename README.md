@@ -129,9 +129,13 @@ startup, so they take precedence over `config.yaml`.
   read check); the daemon never attaches to or modifies other processes.
   Be aware of the size of that second grant: **`CAP_DAC_READ_SEARCH`
   bypasses every file-read permission check on the system**, not only the
-  ones under `/proc`. The unit fences off the obvious credential stores
-  (`InaccessiblePaths` for `/etc/shadow`, `/etc/ssh`, `/etc/ssl/private`,
-  `/root`) and `ProtectHome=true` hides `/home`. If you do not want the
+  ones under `/proc`. The systemd sandbox is an allow-list: the daemon runs
+  against an empty root with only `/etc`, `/proc`, `/sys`, `/run` and the
+  binaries mounted back in read-only (`TemporaryFileSystem=`,
+  `BindReadOnlyPaths=`), so `/root`, `/home` and the rest of `/var` do not
+  exist in its namespace at all, and the credential files inside `/etc`
+  (`/etc/shadow`, `/etc/ssh`, `/etc/ssl/private`, the Wi-Fi connection
+  stores) are mounted unreachable. If you do not want the
   feature, set `collection.enable_app_traffic_monitoring: false` **and**
   drop both capabilities from the unit — disabling the feature stops the
   reads but cannot drop a capability systemd already granted.

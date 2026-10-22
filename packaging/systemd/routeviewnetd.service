@@ -19,8 +19,8 @@ Group=routeviewnet
 # permissions bypassed. No ptrace attach happens and no write access is
 # granted — but be clear about the size of the grant: CAP_DAC_READ_SEARCH
 # bypasses *every* file-read permission check on the system, not just the ones
-# under /proc. The daemon does not read anything else, and the sandboxing
-# below fences off the obvious credential stores, but the capability itself is
+# under /proc. The daemon does not read anything else, and the allow-list
+# sandbox below only mounts back what it reads, but the capability itself is
 # broad.
 #
 # If you do not want per-app data usage, set
@@ -32,12 +32,45 @@ AmbientCapabilities=CAP_NET_RAW CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
 CapabilityBoundingSet=CAP_NET_RAW CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
 NoNewPrivileges=true
 
-# Sandboxing (spec §15.2 [v1.2]): the daemon only needs read access to
-# /proc and /sys plus write access to its own state directory.
+# Sandboxing (spec §15.2 [v1.2]). This is an allow-list: the daemon starts
+# against an empty tmpfs root and only what it genuinely reads is mounted
+# back in, read-only wherever possible. The deny-list design this replaces
+# (ProtectSystem/ProtectHome plus an InaccessiblePaths list of credential
+# stores) had the wrong shape — anything not named on the list stayed
+# readable, and CAP_DAC_READ_SEARCH makes the daemon the most valuable
+# target on the desktop for exactly that reason. With the empty root,
+# /root, /home, /boot, /srv, /opt, /snap and everything under /var except
+# the data directory do not exist in the namespace at all: protecting them
+# is not a mount option, it is the absence of one.
+#
+# TemporaryFileSystem=/ must come first so the BindReadOnlyPaths below mount
+# onto the empty root, not onto the real tree; InaccessiblePaths come after
+# so they override the /etc read-only bind for the credential files inside it.
+#
+#   /usr and /bin /sbin /lib*           — binaries and libraries
+#   /etc                                — resolv.conf, nsswitch.conf, hosts,
+#                                         localtime, and config.yaml itself;
+#                                         secret files inside it are named
+#                                         inaccessible below
+#   /proc /sys                          — collectors and the Go runtime
+#   /run                                — /etc/resolv.conf is usually a
+#                                         symlink into /run/systemd/resolve
+#                                         on desktop systems; skipping this
+#                                         bind silently degrades DNS checks.
+#                                         (A read-only bind still permits
+#                                         connecting to sockets that live
+#                                         under it.)
+#
 # ProtectProc/ProcSubset deliberately NOT set — the process-memory
 # collector reads other processes' /proc/[pid]/status.
-ProtectSystem=strict
+TemporaryFileSystem=/
+BindReadOnlyPaths=/bin /sbin /usr /lib /lib32 /lib64 /etc /proc /sys /run
+# The database and the settings override live here and are the only
+# filesystem state the daemon may write; everything else under /var stays
+# behind the empty root.
+BindPaths=/var/lib/routeviewnet
 ReadWritePaths=/var/lib/routeviewnet
+ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true
@@ -55,26 +88,20 @@ LockPersonality=true
 MemoryDenyWriteExecute=true
 SystemCallArchitectures=native
 
-# ProtectSystem/ProtectHome restrict writes and hide /home, but they do not
-# stop reads elsewhere, and CAP_DAC_READ_SEARCH ignores file permissions. Deny
-# the credential stores outright so a compromised daemon cannot read them.
-# CAP_DAC_READ_SEARCH bypasses every file-read permission check on the system,
-# so this list is load-bearing rather than cosmetic. It is still a denylist,
-# which is the wrong shape for a capability this broad — anything not named
-# here stays readable. Inverting it (TemporaryFileSystem=/ plus
-# BindReadOnlyPaths for /proc, /sys and the data directory) is the stronger
-# design and is tracked as follow-up work; it needs a full start/stop cycle to
-# validate, because a missing bind silently costs a feature rather than
-# failing loudly.
+# The sandbox is an allow-list now, but /etc as a whole had to stay readable,
+# so the credential files inside it are named inaccessible explicitly. The
+# InaccessiblePaths mounts sit on top of the /etc bind and win.
+# Wi-Fi PSKs are first because this is a network tool and an attacker reading
+# them is the most direct escalation available.
 #
-# Until then: the credential stores worth naming explicitly. Wi-Fi PSKs are
-# first because this is a network tool and an attacker reading them is the
-# most direct escalation available.
-InaccessiblePaths=-/etc/shadow -/etc/gshadow -/etc/ssh -/etc/ssl/private -/root
-InaccessiblePaths=-/etc/NetworkManager/system-connections -/etc/wpa_supplicant
-InaccessiblePaths=-/etc/letsencrypt -/etc/pki -/etc/krb5.keytab
+# Validation note: the previous deny-list design warned that "a missing bind
+# silently costs a feature rather than failing loudly" — that is equally true
+# here, only justified by a smaller surface. Test start, DNS and latency
+# checks, per-app traffic, and an update (sudo ./install.sh) against this unit
+# on a real machine before shipping a release.
+InaccessiblePaths=-/etc/shadow -/etc/gshadow -/etc/NetworkManager/system-connections -/etc/wpa_supplicant
+InaccessiblePaths=-/etc/ssh -/etc/ssl/private -/etc/letsencrypt -/etc/pki -/etc/krb5.keytab
 InaccessiblePaths=-/etc/sudoers -/etc/sudoers.d -/etc/kubernetes
-InaccessiblePaths=-/var/lib/docker -/var/lib/containers -/var/lib/secrets
 
 [Install]
 WantedBy=multi-user.target
