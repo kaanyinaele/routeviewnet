@@ -9,7 +9,7 @@ knowledge needed.*
 
 RouteViewNet watches the two things that make a computer feel slow or
 broken, **your internet connection** and **your computer's memory**, and
-explains what it sees in plain English.
+explains what it sees in plain English.   
 
 Instead of you running mysterious terminal commands when the Wi-Fi acts up,
 RouteViewNet quietly runs small tests in the background, around the clock:
