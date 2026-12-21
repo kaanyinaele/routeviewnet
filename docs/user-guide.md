@@ -9,7 +9,7 @@ knowledge needed.*
 
 RouteViewNet watches the two things that make a computer feel slow or
 broken, **your internet connection** and **your computer's memory**, and
-explains what it sees in plain English.
+explains what it sees in plain English.   
 
 Instead of you running mysterious terminal commands when the Wi-Fi acts up,
 RouteViewNet quietly runs small tests in the background, around the clock:
@@ -74,7 +74,7 @@ a browser first; it is a short, readable script.)
 page on GitHub, then install it:
 
 ```bash
-sudo dpkg -i routeviewnet_1.0.0_amd64.deb
+sudo dpkg -i routeviewnet_1.0.1_amd64.deb
 ```
 
 Most file managers also let you double-click the .deb, though the
