@@ -74,7 +74,7 @@ a browser first; it is a short, readable script.)
 page on GitHub, then install it:
 
 ```bash
-sudo dpkg -i routeviewnet_1.0.0_amd64.deb
+sudo dpkg -i routeviewnet_1.0.1_amd64.deb
 ```
 
 Most file managers also let you double-click the .deb, though the

@@ -19,7 +19,7 @@
 # that as root leaves root-owned files in ./web.
 
 GO      ?= go
-VERSION ?= 1.0.0
+VERSION ?= 1.0.1
 
 # Where the packaged binary is kept so a bad local build is always reversible.
 BACKUP  ?= /var/backups/routeviewnet/routeviewnetd.packaged
